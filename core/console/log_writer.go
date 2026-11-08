@@ -30,13 +30,14 @@ const prettyTimeFormat = "2006-01-02 15:04:05"
 //	2026-11-08 12:43:05 INF Starting HTTP server addr=:8080
 //	2026-11-08 12:43:09 INF HTTP  200  GET     /api/users          1.24ms  127.0.0.1
 type prettyWriter struct {
-	out     io.Writer
-	noColor bool
-	mu      sync.Mutex
+	out        io.Writer
+	noColor    bool
+	timeFormat string
+	mu         sync.Mutex
 }
 
 func newPrettyWriter(out io.Writer, noColor bool) *prettyWriter {
-	return &prettyWriter{out: out, noColor: noColor}
+	return &prettyWriter{out: out, noColor: noColor, timeFormat: prettyTimeFormat}
 }
 
 // Write implements io.Writer.
@@ -51,6 +52,20 @@ func (w *prettyWriter) Write(p []byte) (int, error) {
 		return w.out.Write(p)
 	}
 
+	line := w.render(evt)
+	line = append(line, '\n')
+
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if _, err := w.out.Write(line); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+// render formats a decoded event as a single line (without trailing newline).
+// Note: it consumes (deletes) the fields it renders from evt.
+func (w *prettyWriter) render(evt map[string]interface{}) []byte {
 	var buf bytes.Buffer
 
 	// Timestamp
@@ -89,14 +104,7 @@ func (w *prettyWriter) Write(p []byte) (int, error) {
 
 	// Remaining fields
 	w.writeFields(&buf, evt)
-	buf.WriteByte('\n')
-
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if _, err := w.out.Write(buf.Bytes()); err != nil {
-		return 0, err
-	}
-	return len(p), nil
+	return buf.Bytes()
 }
 
 // ---------------------------------------------------------------------------
@@ -107,7 +115,7 @@ func (w *prettyWriter) formatTime(v interface{}) string {
 	switch t := v.(type) {
 	case string:
 		if parsed, err := time.Parse(zerolog.TimeFieldFormat, t); err == nil {
-			return parsed.Local().Format(prettyTimeFormat)
+			return parsed.Local().Format(w.timeFormat)
 		}
 		return t
 	case json.Number:
@@ -126,7 +134,7 @@ func (w *prettyWriter) formatTime(v interface{}) string {
 		default:
 			parsed = time.Unix(i, 0)
 		}
-		return parsed.Local().Format(prettyTimeFormat)
+		return parsed.Local().Format(w.timeFormat)
 	}
 	return ""
 }
@@ -247,7 +255,7 @@ func (w *prettyWriter) writeGRPC(buf *bytes.Buffer, evt map[string]interface{}) 
 
 // writeRoute renders a Gin route registration (see setupGinDebugOutput):
 //
-//	ROUTE GET     /api/todos/:id                 → todo.(*TodoHandler).GetByID (7 handlers)
+//	ROUTE GET     /api/todos/:id                 todo › TodoHandler.GetByID  +6 mw
 func (w *prettyWriter) writeRoute(buf *bytes.Buffer, evt map[string]interface{}) {
 	buf.WriteString(w.c(colorBold+colorCyan, "ROUTE"))
 	buf.WriteByte(' ')
@@ -269,15 +277,59 @@ func (w *prettyWriter) writeRoute(buf *bytes.Buffer, evt map[string]interface{})
 	}
 
 	if v, ok := evt["handler"]; ok {
-		buf.WriteString(w.c(colorGray, " → "))
-		buf.WriteString(toString(v))
+		buf.WriteString("  ")
+		buf.WriteString(w.formatHandler(toString(v)))
 		delete(evt, "handler")
 	}
 
 	if v, ok := evt["handlers"]; ok {
-		buf.WriteString(w.c(colorGray, " ("+toString(v)+" handlers)"))
+		if n, err := strconv.Atoi(toString(v)); err == nil && n > 1 {
+			buf.WriteString(w.c(colorGray, fmt.Sprintf("  +%d mw", n-1)))
+		}
 		delete(evt, "handlers")
 	}
+}
+
+// formatHandler pretty-prints a (shortened) Go handler name:
+//
+//	todo.(*TodoHandler).GetByID       -> todo › TodoHandler.GetByID
+//	server.NewHTTPServer.func1        -> server › NewHTTPServer λ
+//	humagin.(*ginAdapter).Handle.func1 -> huma › operation
+func (w *prettyWriter) formatHandler(name string) string {
+	closure := false
+	if i := strings.Index(name, ".func"); i >= 0 {
+		name, closure = name[:i], true
+	}
+
+	pkg, rest := name, ""
+	if i := strings.IndexByte(name, '.'); i >= 0 {
+		pkg, rest = name[:i], name[i+1:]
+	}
+	rest = strings.NewReplacer("(*", "", "(", "", ")", "").Replace(rest)
+
+	if pkg == "humagin" {
+		return w.c(colorGray, "huma › ") + w.c(colorMagenta, "operation")
+	}
+
+	recv, fn := "", rest
+	if i := strings.LastIndexByte(rest, '.'); i >= 0 {
+		recv, fn = rest[:i], rest[i+1:]
+	}
+
+	var b strings.Builder
+	b.WriteString(w.c(colorGray, pkg+" › "))
+	if recv != "" {
+		b.WriteString(w.c(colorCyan, recv))
+		b.WriteString(w.c(colorGray, "."))
+	}
+	if fn == "" {
+		fn = pkg
+	}
+	b.WriteString(w.c(colorBold, fn))
+	if closure {
+		b.WriteString(w.c(colorGray, " λ"))
+	}
+	return b.String()
 }
 
 // formatRoutePath highlights path parameters (:id) and wildcards (*path).

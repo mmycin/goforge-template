@@ -8,6 +8,7 @@ type LogConfig struct {
 	Level  string
 	Path   string
 	Format string
+	Color  string
 }
 
 func loadLogConfig() (LogConfig, error) {
@@ -16,5 +17,6 @@ func loadLogConfig() (LogConfig, error) {
 		Level:  viper.GetString("LOG_LEVEL"),
 		Path:   viper.GetString("LOG_PATH"),
 		Format: viper.GetString("LOG_FORMAT"),
+		Color:  viper.GetString("LOG_COLOR"),
 	}, nil
 }

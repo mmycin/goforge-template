@@ -12,61 +12,56 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// logOutputs holds the resolved logging destinations so the terminal sink can
+// be swapped at runtime (e.g. by the interactive serve dashboard).
+var logOutputs struct {
+	structured bool      // LOG_FORMAT=json
+	terminal   bool      // terminal output requested
+	color      bool      // terminal colors enabled
+	file       io.Writer // nil when not logging to a file
+}
+
 // initLogger initializes the global logger based on configuration.
 //
 //	LOG_TYPE   terminal | file | both   (default: terminal)
 //	LOG_FORMAT log | json               (default: log)
+//	LOG_COLOR  auto | always | never    (default: auto)
 //
-// With LOG_FORMAT=log, terminal output is colorized when stdout is a TTY
-// (disable with NO_COLOR=1, force with FORCE_COLOR=1) and file output is
-// written as plain, uncolored text.
+// With LOG_FORMAT=log, terminal output is colorized according to LOG_COLOR.
+// "auto" colorizes only when stdout is a TTY and honors NO_COLOR / FORCE_COLOR.
+// File output is always written as plain, uncolored text.
 func initLogger() {
 	logType := normalizeLogOption(config.Log.Type)
 	format := normalizeLogOption(config.Log.Format)
 	// zerolog emits JSON natively; "yaml" is not supported and falls back to JSON.
-	structured := format == "json" || format == "yaml"
+	logOutputs.structured = format == "json" || format == "yaml"
+	logOutputs.color = colorEnabled(normalizeLogOption(config.Log.Color))
+	logOutputs.terminal = false
+	logOutputs.file = nil
 
-	var toTerminal, toFile bool
+	var toFile bool
 	switch logType {
 	case "file":
 		toFile = true
 	case "both", "all":
-		toTerminal, toFile = true, true
+		logOutputs.terminal, toFile = true, true
 	default: // terminal | console | stdout | ""
-		toTerminal = true
+		logOutputs.terminal = true
 	}
-
-	var writers []io.Writer
 
 	if toFile {
 		file, err := openLogFile(config.Log.Path)
 		if err != nil {
 			Warning("%v, falling back to terminal logging", err)
-			toTerminal = true
-		} else if structured {
-			writers = append(writers, file)
+			logOutputs.terminal = true
+		} else if logOutputs.structured {
+			logOutputs.file = file
 		} else {
-			writers = append(writers, newPrettyWriter(file, true))
+			logOutputs.file = newPrettyWriter(file, true)
 		}
 	}
 
-	if toTerminal {
-		if structured {
-			writers = append(writers, os.Stdout)
-		} else {
-			writers = append(writers, newPrettyWriter(os.Stdout, !shouldColorize(os.Stdout)))
-		}
-	}
-
-	var output io.Writer
-	if len(writers) == 1 {
-		output = writers[0]
-	} else {
-		output = zerolog.MultiLevelWriter(writers...)
-	}
-
-	// Set global logger
-	log.Logger = zerolog.New(output).With().Timestamp().Logger()
+	setTerminalWriter(defaultTerminalWriter())
 
 	// Setup log level
 	levelName := normalizeLogOption(config.Log.Level)
@@ -80,6 +75,51 @@ func initLogger() {
 	}
 	zerolog.SetGlobalLevel(level)
 	// log.Info().Msg("Logger initialized")
+}
+
+// defaultTerminalWriter returns the standard stdout sink for the configured format.
+func defaultTerminalWriter() io.Writer {
+	if logOutputs.structured {
+		return os.Stdout
+	}
+	return newPrettyWriter(os.Stdout, !logOutputs.color)
+}
+
+// setTerminalWriter (re)builds the global logger, writing terminal output to
+// term (when terminal logging is enabled) alongside the optional log file.
+func setTerminalWriter(term io.Writer) {
+	var writers []io.Writer
+	if logOutputs.file != nil {
+		writers = append(writers, logOutputs.file)
+	}
+	if logOutputs.terminal && term != nil {
+		writers = append(writers, term)
+	}
+
+	var output io.Writer
+	switch len(writers) {
+	case 0:
+		output = io.Discard
+	case 1:
+		output = writers[0]
+	default:
+		output = zerolog.MultiLevelWriter(writers...)
+	}
+
+	// Set global logger
+	log.Logger = zerolog.New(output).With().Timestamp().Logger()
+}
+
+// colorEnabled resolves the LOG_COLOR setting for terminal output.
+func colorEnabled(mode string) bool {
+	switch mode {
+	case "always", "true", "on", "yes", "1", "force":
+		return true
+	case "never", "false", "off", "no", "0":
+		return false
+	default: // auto
+		return shouldColorize(os.Stdout)
+	}
 }
 
 // openLogFile opens (creating if needed) the log file at path.
