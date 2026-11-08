@@ -8,6 +8,19 @@ const (
 	colorGreen  = "\033[32m"
 	colorYellow = "\033[33m"
 	colorCyan   = "\033[36m"
+
+	colorBold    = "\033[1m"
+	colorBlack   = "\033[30m"
+	colorBlue    = "\033[34m"
+	colorMagenta = "\033[35m"
+	colorWhite   = "\033[97m"
+	colorGray    = "\033[90m"
+
+	bgRed    = "\033[41m"
+	bgGreen  = "\033[42m"
+	bgYellow = "\033[43m"
+	bgCyan   = "\033[46m"
+	bgWhite  = "\033[47m"
 )
 
 func sprintColor(color, s string) string {

@@ -18,7 +18,8 @@ var serveCmd = &cobra.Command{
 	Short: "Start the API server(s)",
 	Long:  `Launch the REST API server and (optionally) the gRPC server with graceful shutdown support.`,
 	Run: func(cmd *cobra.Command, args []string) {
-		log.Info().Msg("Initializing GoForge Server")
+		// Route Gin's [GIN-debug] output through the colorized logger.
+		setupGinDebugOutput()
 
 		cfg, err := config.Load()
 		if err != nil {
