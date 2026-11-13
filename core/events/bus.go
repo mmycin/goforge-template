@@ -12,6 +12,7 @@ package events
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"sync"
 
 	"github.com/rs/zerolog/log"
@@ -20,10 +21,12 @@ import (
 // subscription holds the channel and goroutine for a single registered listener.
 // It is type-erased at this layer; the generic On/Dispatch functions handle typing.
 type subscription struct {
-	topic  string
-	ch     chan envelope
-	cancel context.CancelFunc
-	wg     *sync.WaitGroup // points to the bus-level WaitGroup
+	topic       string
+	listenerKey string
+	ch          chan envelope
+	cancel      context.CancelFunc
+	wg          *sync.WaitGroup // points to the bus-level WaitGroup
+	closed      bool
 }
 
 // envelope carries a single event delivery to a subscriber goroutine.
@@ -63,18 +66,32 @@ func New(opts ...Option) *EventBus {
 }
 
 // on is the unexported core of On[T]. It registers a type-erased handler function
-// for the given topic and starts its dedicated goroutine.
-func (b *EventBus) on(topic string, handle func(context.Context, any) error) {
+// for the given topic and starts its dedicated goroutine, preventing duplicate
+// registrations of the same listenerKey on the same topic.
+func (b *EventBus) on(topic, listenerKey string, handle func(context.Context, any) error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
+	if b.closed {
+		return
+	}
+
+	if listenerKey != "" {
+		for _, existing := range b.subs[topic] {
+			if existing.listenerKey == listenerKey {
+				return
+			}
+		}
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 
 	sub := &subscription{
-		topic:  topic,
-		ch:     make(chan envelope, b.bufferSize),
-		cancel: cancel,
-		wg:     &b.wg,
+		topic:       topic,
+		listenerKey: listenerKey,
+		ch:          make(chan envelope, b.bufferSize),
+		cancel:      cancel,
+		wg:          &b.wg,
 	}
 
 	b.subs[topic] = append(b.subs[topic], sub)
@@ -85,7 +102,7 @@ func (b *EventBus) on(topic string, handle func(context.Context, any) error) {
 			select {
 			case env, ok := <-sub.ch:
 				if !ok {
-					// channel closed by Shutdown
+					// channel closed by Shutdown or Off
 					return
 				}
 				err := handle(env.ctx, env.payload)
@@ -104,18 +121,61 @@ func (b *EventBus) on(topic string, handle func(context.Context, any) error) {
 	}()
 }
 
+// off removes any subscription matching topic and listenerKey.
+func (b *EventBus) off(topic, listenerKey string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	subs := b.subs[topic]
+	if len(subs) == 0 {
+		return
+	}
+
+	remaining := make([]*subscription, 0, len(subs))
+	for _, sub := range subs {
+		if sub.listenerKey == listenerKey {
+			if !sub.closed {
+				sub.closed = true
+				sub.cancel()
+				close(sub.ch)
+			}
+			continue
+		}
+		remaining = append(remaining, sub)
+	}
+	if len(remaining) == 0 {
+		delete(b.subs, topic)
+	} else {
+		b.subs[topic] = remaining
+	}
+}
+
+// ListenerCount returns the number of active listeners registered for topic.
+func (b *EventBus) ListenerCount(topic string) int {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return len(b.subs[topic])
+}
+
 // Shutdown stops accepting new events and waits for all in-flight listener
 // goroutines to finish, or until ctx is cancelled.
 //
 // Called by boot/kernel.go during graceful shutdown. The user never calls this.
 func (b *EventBus) Shutdown(ctx context.Context) error {
 	b.mu.Lock()
+	if b.closed {
+		b.mu.Unlock()
+		return nil
+	}
 	b.closed = true
 	// Close all subscriber channels — their goroutines will drain and exit.
 	for _, subs := range b.subs {
 		for _, sub := range subs {
-			sub.cancel()
-			close(sub.ch)
+			if !sub.closed {
+				sub.closed = true
+				sub.cancel()
+				close(sub.ch)
+			}
 		}
 	}
 	b.mu.Unlock()
@@ -134,11 +194,30 @@ func (b *EventBus) Shutdown(ctx context.Context) error {
 	}
 }
 
+func listenerIdentity[T any](listener Listener[T]) string {
+	t := reflect.TypeOf(listener)
+	if t == nil {
+		return ""
+	}
+	return t.String()
+}
+
 // On registers listener for the given topic.
-// Call this once at startup (in internal/services/kernel.go).
+// Duplicate registrations of the same listener type on the same topic are ignored.
 // T must match the event type passed to Dispatch for this topic.
 func On[T any](bus *EventBus, topic string, listener Listener[T]) {
-	bus.on(topic, func(ctx context.Context, payload any) error {
+	if bus == nil || listener == nil {
+		return
+	}
+	bus.on(topic, listenerIdentity(listener), func(ctx context.Context, payload any) error {
 		return listener.Handle(ctx, payload.(T))
 	})
+}
+
+// Off unregisters listener from the given topic and stops its subscriber goroutine.
+func Off[T any](bus *EventBus, topic string, listener Listener[T]) {
+	if bus == nil || listener == nil {
+		return
+	}
+	bus.off(topic, listenerIdentity(listener))
 }

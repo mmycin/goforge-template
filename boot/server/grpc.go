@@ -12,14 +12,36 @@ import (
 	"google.golang.org/grpc/reflection"
 )
 
-// GRPCRegistry is a function type for registering gRPC services onto a grpc.Server.
-type GRPCRegistry func(server *grpc.Server)
+// GRPCRegistry is the interface for registering gRPC services onto a grpc.Server.
+type GRPCRegistry interface {
+	Register(server *grpc.Server)
+}
+
+// GRPCRegistryFunc adapts a plain registration function to GRPCRegistry.
+type GRPCRegistryFunc func(server *grpc.Server)
+
+// Register delegates to the wrapped registration function.
+func (f GRPCRegistryFunc) Register(server *grpc.Server) {
+	if f != nil {
+		f(server)
+	}
+}
 
 var grpcRegistries []GRPCRegistry
 
-// RegisterGRPC registers a gRPC service registry function to be called when the server starts.
-func RegisterGRPC(registry GRPCRegistry) {
-	grpcRegistries = append(grpcRegistries, registry)
+// RegisterGRPC registers a gRPC service registry (GRPCRegistry or func(*grpc.Server))
+// to be attached when the server starts.
+func RegisterGRPC(registry any) {
+	switch r := registry.(type) {
+	case GRPCRegistry:
+		if r != nil {
+			grpcRegistries = append(grpcRegistries, r)
+		}
+	case func(*grpc.Server):
+		if r != nil {
+			grpcRegistries = append(grpcRegistries, GRPCRegistryFunc(r))
+		}
+	}
 }
 
 // GetGRPCRegistries returns all globally registered gRPC service registries.
@@ -37,10 +59,14 @@ type GRPCServer struct {
 func NewGRPCServer(cfg *config.AllConfig, registries []GRPCRegistry) *GRPCServer {
 	s := grpc.NewServer(middleware.GrpcInterceptor())
 
-	// Register all services (passed-in + globally registered).
-	allRegistries := append(registries, grpcRegistries...)
-	for _, register := range allRegistries {
-		register(s)
+	// Register all services (DI-collected + any legacy global registrations).
+	allRegistries := make([]GRPCRegistry, 0, len(registries)+len(grpcRegistries))
+	allRegistries = append(allRegistries, registries...)
+	allRegistries = append(allRegistries, grpcRegistries...)
+	for _, registry := range allRegistries {
+		if registry != nil {
+			registry.Register(s)
+		}
 	}
 
 	// Enable reflection if configured (useful for tools like grpcurl/Postman).

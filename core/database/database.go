@@ -32,3 +32,15 @@ func (d *Database) GetGorm() (*gorm.DB, error) {
 	}
 	return d.Gorm, nil
 }
+
+// Close closes the underlying SQL connection pool if initialized.
+func (d *Database) Close() error {
+	if d == nil || d.Gorm == nil {
+		return nil
+	}
+	sqlDB, err := d.Gorm.DB()
+	if err != nil || sqlDB == nil {
+		return err
+	}
+	return sqlDB.Close()
+}

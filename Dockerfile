@@ -2,8 +2,7 @@
 FROM golang:1.24-alpine AS builder
 
 # Set build-time environment variables
-ENV CGO_ENABLED=0 \
-    GOOS=linux \
+ENV GOOS=linux \
     GO111MODULE=on
 
 # Install system dependencies for build and tools

@@ -64,3 +64,11 @@ var (
 	_ coreevents.Listener[TodoUpdated] = (*AuditOnUpdated)(nil)
 	_ coreevents.Listener[TodoDeleted] = (*AuditOnDeleted)(nil)
 )
+
+// RegisterListeners subscribes all todo domain event listeners to the event bus.
+func RegisterListeners(bus *coreevents.EventBus, db *database.Database) error {
+	coreevents.On(bus, EventTodoCreated, &AuditOnCreated{DB: db})
+	coreevents.On(bus, EventTodoUpdated, &AuditOnUpdated{DB: db})
+	coreevents.On(bus, EventTodoDeleted, &AuditOnDeleted{DB: db})
+	return nil
+}

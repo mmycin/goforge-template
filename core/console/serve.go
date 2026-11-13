@@ -4,10 +4,7 @@ import (
 	"os"
 
 	"github.com/mmycin/goforge/boot"
-	"github.com/mmycin/goforge/boot/server"
 	"github.com/mmycin/goforge/core/config"
-	"github.com/mmycin/goforge/core/database"
-	"github.com/mmycin/goforge/core/events"
 	"github.com/mmycin/goforge/internal/services"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
@@ -40,39 +37,15 @@ var serveCmd = &cobra.Command{
 			os.Exit(1)
 		}
 
-		db, err := database.Connect(cfg.DB)
+		app, err := boot.NewWithConfig(cfg, services.Modules()...)
 		if err != nil {
-			log.Error().Err(err).Msg("Database connection failed")
-			os.Exit(1)
-		}
-
-		// Create the event bus before services so listeners can be registered
-		// inside InitializeServices.
-		bus := events.New()
-
-		routers, grpcRegistries := services.InitializeServices(services.ServicesConfig{
-			DB:  db,
-			Bus: bus,
-		})
-
-		// Build the server list. HTTP is always included.
-		// To swap out or add a server, edit only this block.
-		servers := []server.Server{
-			server.NewHTTPServer(cfg, routers),
-		}
-		if cfg.GRPC.Enable {
-			servers = append(servers, server.NewGRPCServer(cfg, grpcRegistries))
-		}
-
-		app, err := boot.NewAppWithServices(cfg, db, bus, servers)
-		if err != nil {
-			log.Error().Err(err).Msg("Failed to create app")
+			log.Error().Err(err).Msg("Failed to initialize application")
 			os.Exit(1)
 		}
 
 		if dash != nil {
-			names := make([]string, 0, len(servers))
-			for _, s := range servers {
+			names := make([]string, 0, len(app.Servers))
+			for _, s := range app.Servers {
 				names = append(names, s.Name())
 			}
 			if err := dash.run(cfg.App.Name, cfg.App.Version, names, app.Start); err != nil && err != errForceQuit {
