@@ -7,8 +7,9 @@ import (
 	"os"
 
 	"ariga.io/atlas-provider-gorm/gormschema"
-	"github.com/mmycin/goforge/internal/services"
 	"github.com/spf13/cobra"
+
+	"github.com/mmycin/goforge/internal/services"
 )
 
 var loaderCmd = &cobra.Command{
@@ -42,6 +43,8 @@ func runLoader() error {
 	if err != nil {
 		return fmt.Errorf("failed to load GORM schema: %w", err)
 	}
-	fmt.Fprintln(os.Stdout, stmts)
+	if _, err := fmt.Fprintln(os.Stdout, stmts); err != nil {
+		return fmt.Errorf("failed to write schema output: %w", err)
+	}
 	return nil
 }

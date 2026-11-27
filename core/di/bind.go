@@ -29,4 +29,3 @@ func BindBoth[I any](constructor any) Binding {
 		provideSelf:   true,
 	}
 }
-

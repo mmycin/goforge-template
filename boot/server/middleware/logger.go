@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
@@ -26,19 +27,21 @@ func CustomLogger() gin.HandlerFunc {
 			path = path + "?" + raw
 		}
 
-		ev := log.Info()
+		level := zerolog.InfoLevel
 		switch {
 		case statusCode >= http.StatusInternalServerError:
-			ev = log.Error()
+			level = zerolog.ErrorLevel
 		case statusCode >= http.StatusBadRequest:
-			ev = log.Warn()
+			level = zerolog.WarnLevel
 		}
 
-		if reqID := RequestIDFromContext(c.Request.Context()); reqID != "" {
-			ev = ev.Str("request_id", reqID)
-		}
-
-		ev.
+		reqID := RequestIDFromContext(c.Request.Context())
+		log.WithLevel(level).
+			Func(func(e *zerolog.Event) {
+				if reqID != "" {
+					e.Str("request_id", reqID)
+				}
+			}).
 			Str("method", method).
 			Str("path", path).
 			Int("status", statusCode).

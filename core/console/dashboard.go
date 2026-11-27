@@ -301,10 +301,10 @@ func (d *dashboard) close(tail []string) {
 
 		d.writer.detach(defaultTerminalWriter(), func() {
 			for _, l := range tail {
-				fmt.Fprintln(d.realOut, l)
+				_, _ = fmt.Fprintln(d.realOut, l)
 			}
 			for _, e := range d.queue.drain() {
-				fmt.Fprintln(d.realOut, e.line)
+				_, _ = fmt.Fprintln(d.realOut, e.line)
 			}
 		})
 	})
@@ -338,7 +338,7 @@ func (d *dashboard) run(appName, version string, serverNames []string, start fun
 	if runErr != nil {
 		// The TUI could not run - keep serving with plain logs.
 		d.close(nil)
-		fmt.Fprintf(d.realErr, "dashboard error: %v (continuing with plain logs)\n", runErr)
+		_, _ = fmt.Fprintf(d.realErr, "dashboard error: %v (continuing with plain logs)\n", runErr)
 		return <-done
 	}
 

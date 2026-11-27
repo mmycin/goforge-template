@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mmycin/goforge/core/config"
 	"gorm.io/gorm"
+
+	"github.com/mmycin/goforge/core/config"
 )
 
 // Connect opens a database connection from the given config, configures the

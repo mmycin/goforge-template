@@ -7,14 +7,15 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/mmycin/goforge/boot/server/middleware"
-	"github.com/mmycin/goforge/core/config"
 	"github.com/rs/zerolog/log"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/reflection"
+
+	"github.com/mmycin/goforge/boot/server/middleware"
+	"github.com/mmycin/goforge/core/config"
 )
 
 // GRPCRegistry is the interface for registering gRPC services onto a grpc.Server.

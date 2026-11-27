@@ -53,7 +53,7 @@ func Dispatch[T any](ctx context.Context, bus *EventBus, topic string, event T) 
 }
 
 // DispatchSync delivers event and blocks until all listeners have returned
-// or ctx is cancelled. Returns a combined error if any listener failed.
+// or ctx is canceled. Returns a combined error if any listener failed.
 //
 // Use this when side-effects must complete before the caller continues —
 // e.g. inside a DB transaction, or in tests.

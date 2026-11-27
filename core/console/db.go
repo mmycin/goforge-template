@@ -5,19 +5,17 @@ import (
 	"os"
 	"os/exec"
 
+	"github.com/spf13/cobra"
+
 	"github.com/mmycin/goforge/core/config"
 	"github.com/mmycin/goforge/core/database"
 	"github.com/mmycin/goforge/internal/database/seeders"
 	"github.com/mmycin/goforge/internal/services"
-	"github.com/spf13/cobra"
 )
 
 // atlasConfig is the Atlas --config URI.
 // Atlas requires the file:// scheme regardless of OS.
 const atlasConfig = "file://core/database/atlas.hcl"
-
-// sqlcConfig is the path to the sqlc config file relative to the project root.
-const sqlcConfig = "core/database/sqlc.yaml"
 
 var seedClass string
 
@@ -71,7 +69,7 @@ func runMigrate() error {
 		if err != nil {
 			return fmt.Errorf("database connection failed: %w", err)
 		}
-		defer db.Close()
+		defer func() { _ = db.Close() }()
 
 		gormDB, err := db.GetGorm()
 		if err != nil {
@@ -130,7 +128,7 @@ func runSeed(className string) error {
 	if err != nil {
 		return fmt.Errorf("database connection failed: %w", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	gormDB, err := db.GetGorm()
 	if err != nil {

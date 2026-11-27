@@ -5,10 +5,11 @@ import (
 	"errors"
 	"fmt"
 
+	"gorm.io/gorm"
+
 	"github.com/mmycin/goforge/core/database"
 	apperrors "github.com/mmycin/goforge/core/errors"
 	"github.com/mmycin/goforge/core/events"
-	"gorm.io/gorm"
 )
 
 type TodoService struct {

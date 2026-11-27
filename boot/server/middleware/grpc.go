@@ -6,13 +6,15 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/mmycin/goforge/core/config"
+	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
+
+	"github.com/mmycin/goforge/core/config"
 )
 
 // GrpcServerOptions returns unary and stream server interceptors configured with
@@ -136,47 +138,32 @@ func GrpcRateLimitInterceptor(ctx context.Context, req interface{}, info *grpc.U
 func GrpcLoggerInterceptor(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
 	start := time.Now()
 	resp, err := handler(ctx, req)
-	latency := time.Since(start)
-
-	code := status.Code(err)
-	ip := peerIP(ctx)
-
-	event := log.Info()
-	if err != nil {
-		event = log.Error().Err(err)
-	}
-
-	event.
-		Str("method", info.FullMethod).
-		Str("code", code.String()).
-		Str("ip", ip).
-		Dur("latency", latency).
-		Msg("gRPC Request")
-
+	logGRPCRequest(info.FullMethod, peerIP(ctx), time.Since(start), err)
 	return resp, err
 }
 
 func grpcLoggerStreamInterceptor(srv interface{}, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 	start := time.Now()
 	err := handler(srv, ss)
-	latency := time.Since(start)
+	logGRPCRequest(info.FullMethod, peerIP(ss.Context()), time.Since(start), err)
+	return err
+}
 
+func logGRPCRequest(method, ip string, latency time.Duration, err error) {
 	code := status.Code(err)
-	ip := peerIP(ss.Context())
 
-	event := log.Info()
+	level := zerolog.InfoLevel
 	if err != nil {
-		event = log.Error().Err(err)
+		level = zerolog.ErrorLevel
 	}
 
-	event.
-		Str("method", info.FullMethod).
+	log.WithLevel(level).
+		Err(err).
+		Str("method", method).
 		Str("code", code.String()).
 		Str("ip", ip).
 		Dur("latency", latency).
 		Msg("gRPC Request")
-
-	return err
 }
 
 // GrpcRecoveryInterceptor recovers from panics in unary gRPC handlers.

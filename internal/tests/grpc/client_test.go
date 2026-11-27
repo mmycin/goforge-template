@@ -5,15 +5,16 @@ import (
 	"net"
 	"testing"
 
-	"github.com/mmycin/goforge/boot/client"
-	"github.com/mmycin/goforge/boot/server/middleware"
-	"github.com/mmycin/goforge/core/config"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
+
+	"github.com/mmycin/goforge/boot/client"
+	"github.com/mmycin/goforge/boot/server/middleware"
+	"github.com/mmycin/goforge/core/config"
 )
 
 func TestNewGrpcClient(t *testing.T) {
@@ -24,7 +25,7 @@ func TestNewGrpcClient(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to create grpc client: %v", err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 
 	if c.Target() != target {
 		t.Errorf("Expected target %s, got %s", target, c.Target())
@@ -40,7 +41,7 @@ func TestNewGrpcClientWithAppKeyUsesDefaultCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewGrpcClient with WithAppKey should not fail on credentials: %v", err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 }
 
 func TestNewGrpcClientEmptyTarget(t *testing.T) {

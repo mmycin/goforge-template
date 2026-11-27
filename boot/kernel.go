@@ -2,11 +2,15 @@ package boot
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/rs/zerolog/log"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/mmycin/goforge/boot/server"
 	"github.com/mmycin/goforge/core/config"
@@ -14,8 +18,6 @@ import (
 	_ "github.com/mmycin/goforge/core/database/drivers" // registers all DB driver factories via init()
 	"github.com/mmycin/goforge/core/di"
 	"github.com/mmycin/goforge/core/events"
-	"github.com/rs/zerolog/log"
-	"golang.org/x/sync/errgroup"
 )
 
 // Module re-exports di.Module so callers may declare modules via either boot or core/di.
@@ -208,8 +210,6 @@ func (app *App) Start() error {
 	g, gCtx := errgroup.WithContext(ctx)
 
 	for _, srv := range app.Servers {
-		srv := srv // capture loop variable
-
 		// Start the server.
 		g.Go(func() error {
 			if err := srv.Start(); err != nil {
@@ -238,7 +238,7 @@ func (app *App) Start() error {
 
 	// Wait for all servers and their shutdown goroutines to return.
 	var serverErr error
-	if err := g.Wait(); err != nil && err != context.Canceled {
+	if err := g.Wait(); err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintf(os.Stderr, "Server error: %v\n", err)
 		serverErr = err
 	}

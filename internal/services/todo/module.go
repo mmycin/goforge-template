@@ -21,4 +21,3 @@ func Module() di.Module {
 		},
 	}
 }
-

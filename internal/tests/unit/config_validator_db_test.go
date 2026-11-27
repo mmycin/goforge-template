@@ -116,7 +116,7 @@ func TestDatabase_ConnectAndPingSQLite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("database.Connect failed: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	if err := db.Ping(context.Background()); err != nil {
 		t.Fatalf("db.Ping failed: %v", err)

@@ -1,13 +1,11 @@
 package drivers
 
 import (
-	"github.com/mmycin/goforge/core/database"
 	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
+
+	"github.com/mmycin/goforge/core/database"
 )
 
 func init() {
-	database.Register("sqlite", func(dsn string) gorm.Dialector {
-		return sqlite.Open(dsn)
-	})
+	database.Register("sqlite", sqlite.Open)
 }

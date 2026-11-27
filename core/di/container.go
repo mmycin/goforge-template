@@ -168,7 +168,7 @@ func (c *Container) Build() error {
 		val := results[0]
 		for _, pt := range p.providesTypes {
 			var rv reflect.Value
-			if val.IsValid() && !(val.Kind() == reflect.Interface && val.IsNil()) {
+			if val.IsValid() && (val.Kind() != reflect.Interface || !val.IsNil()) {
 				rv = reflect.New(pt).Elem()
 				rv.Set(val)
 			} else {

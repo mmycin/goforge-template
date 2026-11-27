@@ -3,8 +3,9 @@ package console
 import (
 	"fmt"
 
-	"github.com/mmycin/goforge/core/config"
 	"github.com/spf13/cobra"
+
+	"github.com/mmycin/goforge/core/config"
 )
 
 var loadedCfg *config.AllConfig

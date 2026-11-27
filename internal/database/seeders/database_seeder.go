@@ -1,8 +1,9 @@
 package seeders
 
 import (
-	"github.com/mmycin/goforge/core/database"
 	"gorm.io/gorm"
+
+	"github.com/mmycin/goforge/core/database"
 )
 
 // DatabaseSeeder is the root seeder. It is executed by default when running

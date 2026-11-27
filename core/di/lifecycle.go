@@ -90,4 +90,3 @@ func (l *lifecycleManager) stopRange(ctx context.Context, count int) error {
 	}
 	return errors.Join(errs...)
 }
-

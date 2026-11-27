@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"google.golang.org/grpc"
+
 	"github.com/mmycin/goforge/boot"
 	"github.com/mmycin/goforge/boot/server"
 	"github.com/mmycin/goforge/core/config"
@@ -18,7 +20,6 @@ import (
 	"github.com/mmycin/goforge/core/di"
 	"github.com/mmycin/goforge/core/events"
 	"github.com/mmycin/goforge/internal/services/todo"
-	"google.golang.org/grpc"
 )
 
 // ── Simulated User Module ─────────────────────────────────────────────────────

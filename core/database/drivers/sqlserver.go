@@ -1,13 +1,11 @@
 package drivers
 
 import (
-	"github.com/mmycin/goforge/core/database"
 	"gorm.io/driver/sqlserver"
-	"gorm.io/gorm"
+
+	"github.com/mmycin/goforge/core/database"
 )
 
 func init() {
-	database.Register("sqlserver", func(dsn string) gorm.Dialector {
-		return sqlserver.Open(dsn)
-	})
+	database.Register("sqlserver", sqlserver.Open)
 }

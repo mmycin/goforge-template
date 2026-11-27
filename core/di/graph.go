@@ -337,4 +337,3 @@ func (g *compiledGraph) checkCircularDependencies() error {
 	}
 	return nil
 }
-

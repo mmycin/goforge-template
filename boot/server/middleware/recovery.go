@@ -4,8 +4,9 @@ import (
 	"runtime/debug"
 
 	"github.com/gin-gonic/gin"
-	apperrors "github.com/mmycin/goforge/core/errors"
 	"github.com/rs/zerolog/log"
+
+	apperrors "github.com/mmycin/goforge/core/errors"
 )
 
 // Recovery returns a middleware that recovers from panics, logs the panic and

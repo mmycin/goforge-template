@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+
 	"github.com/mmycin/goforge/boot/server"
 	"github.com/mmycin/goforge/boot/server/middleware"
 	"github.com/mmycin/goforge/core/config"
@@ -148,7 +149,7 @@ func TestRecovery_RequestID_And_Readiness(t *testing.T) {
 		}
 		return nil
 	}))
-	defer srv.Stop(context.Background())
+	defer func() { _ = srv.Stop(context.Background()) }()
 
 	engine := srv.Engine()
 	engine.GET("/panic", func(c *gin.Context) {

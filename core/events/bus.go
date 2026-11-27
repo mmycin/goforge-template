@@ -153,7 +153,7 @@ func (b *EventBus) ListenerCount(topic string) int {
 }
 
 // Shutdown stops accepting new events and waits for all in-flight listener
-// goroutines to finish draining, or until ctx is cancelled.
+// goroutines to finish draining, or until ctx is canceled.
 //
 // Called by boot/kernel.go during graceful shutdown. The user never calls this.
 func (b *EventBus) Shutdown(ctx context.Context) error {
@@ -196,7 +196,7 @@ func listenerIdentity[T any](listener Listener[T]) string {
 	}
 	v := reflect.ValueOf(listener)
 	switch v.Kind() {
-	case reflect.Ptr, reflect.Func, reflect.Map, reflect.Slice, reflect.Chan:
+	case reflect.Pointer, reflect.Func, reflect.Map, reflect.Slice, reflect.Chan:
 		return fmt.Sprintf("%s@%x", t.String(), v.Pointer())
 	default:
 		return t.String()

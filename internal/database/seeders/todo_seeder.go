@@ -1,9 +1,10 @@
 package seeders
 
 import (
+	"gorm.io/gorm"
+
 	"github.com/mmycin/goforge/core/database"
 	"github.com/mmycin/goforge/internal/services/todo"
-	"gorm.io/gorm"
 )
 
 // TodoSeeder seeds the initial todo items into the database.

@@ -5,8 +5,9 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	apperrors "github.com/mmycin/goforge/core/errors"
 	"github.com/rs/zerolog/log"
+
+	apperrors "github.com/mmycin/goforge/core/errors"
 )
 
 // ErrorHandler is a Gin middleware that catches any error set on the context

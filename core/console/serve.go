@@ -1,13 +1,15 @@
 package console
 
 import (
+	"errors"
 	"fmt"
+
+	"github.com/rs/zerolog/log"
+	"github.com/spf13/cobra"
 
 	"github.com/mmycin/goforge/boot"
 	"github.com/mmycin/goforge/core/config"
 	"github.com/mmycin/goforge/internal/services"
-	"github.com/rs/zerolog/log"
-	"github.com/spf13/cobra"
 )
 
 var (
@@ -57,7 +59,7 @@ var serveCmd = &cobra.Command{
 			for _, s := range app.Servers {
 				names = append(names, s.Name())
 			}
-			if err := dash.run(cfg.App.Name, cfg.App.Version, names, app.Start); err != nil && err != errForceQuit {
+			if err := dash.run(cfg.App.Name, cfg.App.Version, names, app.Start); err != nil && !errors.Is(err, errForceQuit) {
 				return err
 			}
 			return nil

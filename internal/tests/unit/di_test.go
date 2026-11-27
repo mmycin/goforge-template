@@ -10,10 +10,11 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"google.golang.org/grpc"
+
 	"github.com/mmycin/goforge/boot/server"
 	"github.com/mmycin/goforge/core/di"
 	"github.com/mmycin/goforge/core/events"
-	"google.golang.org/grpc"
 )
 
 // ── Shared test types ─────────────────────────────────────────────────────────
@@ -535,7 +536,7 @@ func TestDI_13_AutomaticEventListenerRegistration(t *testing.T) {
 	if err := c.Build(); err != nil {
 		t.Fatalf("unexpected build error: %v", err)
 	}
-	defer c.Stop(context.Background())
+	defer func() { _ = c.Stop(context.Background()) }()
 
 	bus, err := di.Resolve[*events.EventBus](c)
 	if err != nil {
@@ -763,4 +764,3 @@ func TestDI_18_CrossModuleDependencies(t *testing.T) {
 		t.Fatalf("expected cross-module shared *userSvc pointer, got %+v", o.Users)
 	}
 }
-

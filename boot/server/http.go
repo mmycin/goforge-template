@@ -9,10 +9,11 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog/log"
+
 	"github.com/mmycin/goforge/boot/server/middleware"
 	"github.com/mmycin/goforge/core/config"
 	apperrors "github.com/mmycin/goforge/core/errors"
-	"github.com/rs/zerolog/log"
 )
 
 // Server is the common interface every server type must satisfy.

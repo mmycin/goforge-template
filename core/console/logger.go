@@ -7,9 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/mmycin/goforge/core/config"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+
+	"github.com/mmycin/goforge/core/config"
 )
 
 // logOutputs holds the resolved logging destinations so the terminal sink can
@@ -144,10 +145,11 @@ func openLogFile(path string) (*os.File, error) {
 		return nil, fmt.Errorf("LOG_PATH is empty")
 	}
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, fmt.Errorf("error creating log directory %s: %w", dir, err)
 	}
-	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	path = filepath.Clean(path)
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("error opening log file %s: %w", path, err)
 	}

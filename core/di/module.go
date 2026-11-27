@@ -42,4 +42,3 @@ func CollectModels(modules ...Module) []any {
 	walk(modules)
 	return result
 }
-

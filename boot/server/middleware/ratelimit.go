@@ -5,9 +5,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/time/rate"
+
 	"github.com/mmycin/goforge/core/config"
 	apperrors "github.com/mmycin/goforge/core/errors"
-	"golang.org/x/time/rate"
 )
 
 const (

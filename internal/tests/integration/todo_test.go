@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+
 	"github.com/mmycin/goforge/boot"
 	"github.com/mmycin/goforge/boot/server"
 	"github.com/mmycin/goforge/core/config"
@@ -68,7 +69,7 @@ func TestTodo_CRUD_ErrorMapping_And_AsyncAudit(t *testing.T) {
 		w := httptest.NewRecorder()
 		engine.ServeHTTP(w, req)
 		if cancelCtx {
-			cancel() // Simulate HTTP server cancelling request context immediately on return
+			cancel() // Simulate HTTP server canceling request context immediately on return
 		} else {
 			defer cancel()
 		}

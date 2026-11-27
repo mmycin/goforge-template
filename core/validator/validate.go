@@ -1,9 +1,11 @@
 package validator
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/go-playground/validator/v10"
+
 	apperrors "github.com/mmycin/goforge/core/errors"
 )
 
@@ -25,7 +27,7 @@ type FieldError struct {
 func Validate(s any) *apperrors.AppError {
 	if err := validate.Struct(s); err != nil {
 		var ve validator.ValidationErrors
-		if isValidationErrors(err, &ve) {
+		if errors.As(err, &ve) {
 			fields := make([]FieldError, 0, len(ve))
 			for _, fe := range ve {
 				fields = append(fields, FieldError{
@@ -39,12 +41,4 @@ func Validate(s any) *apperrors.AppError {
 		return apperrors.ErrUnprocessable(fmt.Sprintf("validation error: %v", err))
 	}
 	return nil
-}
-
-func isValidationErrors(err error, out *validator.ValidationErrors) bool {
-	ve, ok := err.(validator.ValidationErrors)
-	if ok {
-		*out = ve
-	}
-	return ok
 }

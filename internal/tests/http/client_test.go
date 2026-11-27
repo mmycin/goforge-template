@@ -32,7 +32,7 @@ func TestHttpClient_Do_AddsHeaderWithoutMutatingCallerRequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Do failed: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("expected status OK, got %v", resp.Status)
@@ -68,7 +68,7 @@ func TestHttpClient_Get_And_Post(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get failed: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("expected status OK, got %v", resp.Status)
 	}
@@ -77,7 +77,7 @@ func TestHttpClient_Get_And_Post(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Post failed: %v", err)
 	}
-	postResp.Body.Close()
+	_ = postResp.Body.Close()
 	if postResp.StatusCode != http.StatusOK {
 		t.Errorf("expected status OK for Post, got %v", postResp.Status)
 	}
@@ -87,5 +87,5 @@ func TestHttpClient_Get_And_Post(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetWithContext failed: %v", err)
 	}
-	ctxResp.Body.Close()
+	_ = ctxResp.Body.Close()
 }

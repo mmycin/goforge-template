@@ -94,7 +94,7 @@ func TestEvents_PanicRecoveryAndTypeMismatch(t *testing.T) {
 	bus := events.New(events.WithErrorHandler(func(topic string, err error) {
 		errCount.Add(1)
 	}))
-	defer bus.Shutdown(context.Background())
+	defer func() { _ = bus.Shutdown(context.Background()) }()
 
 	events.On(bus, "panic.topic", &panicListener{})
 	if err := events.DispatchSync(context.Background(), bus, "panic.topic", testEvent{Msg: "boom"}); err == nil {
@@ -117,7 +117,7 @@ func TestEvents_PanicRecoveryAndTypeMismatch(t *testing.T) {
 
 func TestEvents_DispatchSyncContextCancellation(t *testing.T) {
 	bus := events.New()
-	defer bus.Shutdown(context.Background())
+	defer func() { _ = bus.Shutdown(context.Background()) }()
 
 	var count atomic.Int64
 	events.On(bus, "slow.topic", &countingListener{count: &count, delay: 200 * time.Millisecond})
@@ -133,7 +133,7 @@ func TestEvents_DispatchSyncContextCancellation(t *testing.T) {
 
 func TestEvents_DistinctInstancesCoexistSameInstanceDeduplicated(t *testing.T) {
 	bus := events.New()
-	defer bus.Shutdown(context.Background())
+	defer func() { _ = bus.Shutdown(context.Background()) }()
 
 	var c1, c2 atomic.Int64
 	l1 := &countingListener{count: &c1}
