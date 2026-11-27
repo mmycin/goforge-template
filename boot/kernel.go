@@ -121,7 +121,7 @@ func NewWithConfig(cfg *config.AllConfig, modules ...di.Module) (*App, error) {
 
 	routers := di.Collect[server.Router](container)
 	grpcRegistries := di.Collect[server.GRPCRegistry](container)
-	servers := buildServers(cfg, routers, grpcRegistries)
+	servers := buildServers(cfg, db, routers, grpcRegistries)
 
 	return &App{
 		Config:    cfg,
@@ -146,7 +146,7 @@ func NewApp(httpRouters []server.Router, grpcRegistries []server.GRPCRegistry) (
 		return nil, fmt.Errorf("failed to connect to database: %w", err)
 	}
 
-	servers := buildServers(cfg, httpRouters, grpcRegistries)
+	servers := buildServers(cfg, db, httpRouters, grpcRegistries)
 
 	return &App{
 		Config:   cfg,
@@ -174,9 +174,13 @@ func NewAppWithServices(
 
 // buildServers constructs the default server slice from config.
 // HTTP is always included; gRPC is added when GRPC.Enable is true.
-func buildServers(cfg *config.AllConfig, httpRouters []server.Router, grpcRegistries []server.GRPCRegistry) []server.Server {
+func buildServers(cfg *config.AllConfig, db *database.Database, httpRouters []server.Router, grpcRegistries []server.GRPCRegistry) []server.Server {
+	var httpOpts []server.HTTPOption
+	if db != nil {
+		httpOpts = append(httpOpts, server.WithReadinessCheck(db.Ping))
+	}
 	servers := []server.Server{
-		server.NewHTTPServer(cfg, httpRouters),
+		server.NewHTTPServer(cfg, httpRouters, httpOpts...),
 	}
 	if cfg.GRPC.Enable {
 		servers = append(servers, server.NewGRPCServer(cfg, grpcRegistries))

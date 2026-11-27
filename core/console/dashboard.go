@@ -198,10 +198,13 @@ func (d *dashboardWriter) detach(fallback io.Writer, flush func()) {
 // ---------------------------------------------------------------------------
 
 type dashboard struct {
-	queue   *logQueue
-	writer  *dashboardWriter
-	realOut *os.File
-	realErr *os.File
+	queue    *logQueue
+	writer   *dashboardWriter
+	realOut  *os.File
+	realErr  *os.File
+	pipeR    *os.File
+	pipeW    *os.File
+	scanDone chan struct{}
 
 	prevGinOut    io.Writer
 	prevGinErr    io.Writer
@@ -246,7 +249,11 @@ func startDashboard() (*dashboard, error) {
 	if err != nil {
 		return nil, err
 	}
+	d.pipeR = r
+	d.pipeW = w
+	d.scanDone = make(chan struct{})
 	go func() {
+		defer close(d.scanDone)
 		sc := bufio.NewScanner(r)
 		sc.Buffer(make([]byte, 64*1024), 1024*1024)
 		for sc.Scan() {
@@ -279,6 +286,18 @@ func (d *dashboard) close(tail []string) {
 		gin.DefaultWriter, gin.DefaultErrorWriter = d.prevGinOut, d.prevGinErr
 		stdlog.SetOutput(d.prevStdlogOut)
 		gormlogger.Default = d.prevGorm
+
+		if d.pipeW != nil {
+			_ = d.pipeW.Close()
+			d.pipeW = nil
+		}
+		if d.scanDone != nil {
+			<-d.scanDone
+		}
+		if d.pipeR != nil {
+			_ = d.pipeR.Close()
+			d.pipeR = nil
+		}
 
 		d.writer.detach(defaultTerminalWriter(), func() {
 			for _, l := range tail {

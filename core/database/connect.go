@@ -1,14 +1,16 @@
 package database
 
 import (
+	"context"
 	"fmt"
+	"time"
 
 	"github.com/mmycin/goforge/core/config"
 	"gorm.io/gorm"
 )
 
-// Connect opens a database connection from the given config and returns a
-// ready-to-use *Database.
+// Connect opens a database connection from the given config, configures the
+// connection pool, verifies connectivity with a ping, and returns *Database.
 //
 // The driver is selected from cfg.Connection. The matching driver file in
 // core/database/drivers/ must be present — its init() registers the factory.
@@ -29,6 +31,28 @@ func Connect(cfg config.DBConfig) (*Database, error) {
 	gormDB, err := gorm.Open(factory(dsn), &gorm.Config{})
 	if err != nil {
 		return nil, fmt.Errorf("database: open %s connection: %w", driver, err)
+	}
+
+	sqlDB, err := gormDB.DB()
+	if err != nil {
+		return nil, fmt.Errorf("database: obtain sql pool for %s: %w", driver, err)
+	}
+
+	if cfg.MaxOpenConns > 0 {
+		sqlDB.SetMaxOpenConns(cfg.MaxOpenConns)
+	}
+	if cfg.MaxIdleConns > 0 {
+		sqlDB.SetMaxIdleConns(cfg.MaxIdleConns)
+	}
+	if cfg.ConnMaxLifetime > 0 {
+		sqlDB.SetConnMaxLifetime(cfg.ConnMaxLifetime)
+	}
+
+	pingCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := sqlDB.PingContext(pingCtx); err != nil {
+		_ = sqlDB.Close()
+		return nil, fmt.Errorf("database: ping %s: %w", driver, err)
 	}
 
 	return NewDatabase(gormDB), nil

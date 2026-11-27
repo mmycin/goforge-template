@@ -19,6 +19,7 @@ var logOutputs struct {
 	terminal   bool      // terminal output requested
 	color      bool      // terminal colors enabled
 	file       io.Writer // nil when not logging to a file
+	fileHandle *os.File  // underlying file handle to close on shutdown
 }
 
 // initLogger initializes the global logger based on configuration.
@@ -30,14 +31,17 @@ var logOutputs struct {
 // With LOG_FORMAT=log, terminal output is colorized according to LOG_COLOR.
 // "auto" colorizes only when stdout is a TTY and honors NO_COLOR / FORCE_COLOR.
 // File output is always written as plain, uncolored text.
-func initLogger() {
-	logType := normalizeLogOption(config.Log.Type)
-	format := normalizeLogOption(config.Log.Format)
+func initLogger(cfg config.LogConfig) {
+	closeLogger()
+
+	logType := normalizeLogOption(cfg.Type)
+	format := normalizeLogOption(cfg.Format)
 	// zerolog emits JSON natively; "yaml" is not supported and falls back to JSON.
 	logOutputs.structured = format == "json" || format == "yaml"
-	logOutputs.color = colorEnabled(normalizeLogOption(config.Log.Color))
+	logOutputs.color = colorEnabled(normalizeLogOption(cfg.Color))
 	logOutputs.terminal = false
 	logOutputs.file = nil
+	logOutputs.fileHandle = nil
 
 	var toFile bool
 	switch logType {
@@ -50,31 +54,42 @@ func initLogger() {
 	}
 
 	if toFile {
-		file, err := openLogFile(config.Log.Path)
+		file, err := openLogFile(cfg.Path)
 		if err != nil {
 			Warning("%v, falling back to terminal logging", err)
 			logOutputs.terminal = true
-		} else if logOutputs.structured {
-			logOutputs.file = file
 		} else {
-			logOutputs.file = newPrettyWriter(file, true)
+			logOutputs.fileHandle = file
+			if logOutputs.structured {
+				logOutputs.file = file
+			} else {
+				logOutputs.file = newPrettyWriter(file, true)
+			}
 		}
 	}
 
 	setTerminalWriter(defaultTerminalWriter())
 
 	// Setup log level
-	levelName := normalizeLogOption(config.Log.Level)
+	levelName := normalizeLogOption(cfg.Level)
 	if levelName == "" {
 		levelName = "info"
 	}
 	level, err := zerolog.ParseLevel(levelName)
 	if err != nil {
-		Warning("invalid LOG_LEVEL '%s', defaulting to 'info'", config.Log.Level)
+		Warning("invalid LOG_LEVEL '%s', defaulting to 'info'", cfg.Level)
 		level = zerolog.InfoLevel
 	}
 	zerolog.SetGlobalLevel(level)
-	// log.Info().Msg("Logger initialized")
+}
+
+// closeLogger closes any open log file handle on shutdown.
+func closeLogger() {
+	if logOutputs.fileHandle != nil {
+		_ = logOutputs.fileHandle.Close()
+		logOutputs.fileHandle = nil
+		logOutputs.file = nil
+	}
 }
 
 // defaultTerminalWriter returns the standard stdout sink for the configured format.

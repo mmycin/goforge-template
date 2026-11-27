@@ -2,10 +2,13 @@ package todo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/mmycin/goforge/core/database"
+	apperrors "github.com/mmycin/goforge/core/errors"
 	"github.com/mmycin/goforge/core/events"
+	"gorm.io/gorm"
 )
 
 type TodoService struct {
@@ -38,6 +41,9 @@ func (s *TodoService) GetByID(ctx context.Context, id uint) (*Todo, error) {
 
 	var todo Todo
 	if err := gormDB.WithContext(ctx).First(&todo, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.ErrNotFound("todo not found").Wrap(err)
+		}
 		return nil, fmt.Errorf("find todo %d: %w", id, err)
 	}
 	return &todo, nil
@@ -57,7 +63,7 @@ func (s *TodoService) Create(ctx context.Context, title, description string) (*T
 		return nil, fmt.Errorf("create todo: %w", err)
 	}
 
-	events.Dispatch(ctx, s.bus, EventTodoCreated, TodoCreated{
+	events.Dispatch(context.WithoutCancel(ctx), s.bus, EventTodoCreated, TodoCreated{
 		ID:    todo.ID,
 		Title: todo.Title,
 	})
@@ -73,6 +79,9 @@ func (s *TodoService) Update(ctx context.Context, id uint, title, description st
 
 	var todo Todo
 	if err := gormDB.WithContext(ctx).First(&todo, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, apperrors.ErrNotFound("todo not found").Wrap(err)
+		}
 		return nil, fmt.Errorf("find todo %d: %w", id, err)
 	}
 
@@ -83,7 +92,7 @@ func (s *TodoService) Update(ctx context.Context, id uint, title, description st
 		return nil, fmt.Errorf("update todo %d: %w", id, err)
 	}
 
-	events.Dispatch(ctx, s.bus, EventTodoUpdated, TodoUpdated{
+	events.Dispatch(context.WithoutCancel(ctx), s.bus, EventTodoUpdated, TodoUpdated{
 		ID:    todo.ID,
 		Title: todo.Title,
 	})
@@ -97,11 +106,15 @@ func (s *TodoService) Delete(ctx context.Context, id uint) error {
 		return fmt.Errorf("database unavailable: %w", err)
 	}
 
-	if err := gormDB.WithContext(ctx).Delete(&Todo{}, id).Error; err != nil {
-		return fmt.Errorf("delete todo %d: %w", id, err)
+	res := gormDB.WithContext(ctx).Delete(&Todo{}, id)
+	if res.Error != nil {
+		return fmt.Errorf("delete todo %d: %w", id, res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return apperrors.ErrNotFound("todo not found")
 	}
 
-	events.Dispatch(ctx, s.bus, EventTodoDeleted, TodoDeleted{ID: id})
+	events.Dispatch(context.WithoutCancel(ctx), s.bus, EventTodoDeleted, TodoDeleted{ID: id})
 
 	return nil
 }

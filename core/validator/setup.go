@@ -5,9 +5,9 @@ package validator
 
 import (
 	"reflect"
+	"strings"
 	"sync"
 
-	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/locales/en"
 	ut "github.com/go-playground/universal-translator"
 	"github.com/go-playground/validator/v10"
@@ -20,30 +20,29 @@ var (
 	trans    ut.Translator
 )
 
-// init wires the validator into Gin's binding engine and configures
-// English translations. Runs exactly once on package import.
+// init configures the validator with English translations and JSON tag names.
+// Runs exactly once on package import.
 func init() {
 	once.Do(func() {
 		enLocale := en.New()
 		uni := ut.New(enLocale, enLocale)
 		trans, _ = uni.GetTranslator("en")
 
-		// Prefer the validator instance already bound to Gin so
-		// ShouldBindJSON and Validate share the same rule set.
-		v, ok := binding.Validator.Engine().(*validator.Validate)
-		if ok {
-			validate = v
-		} else {
-			validate = validator.New()
-		}
+		// Create a dedicated validator using the standard "validate" struct tag
+		// (Gin's binding engine uses "binding" tags, which would ignore "validate").
+		validate = validator.New()
 
 		_ = enTranslations.RegisterDefaultTranslations(validate, trans)
 
-		// Use json tags in error messages instead of Go field names.
+		// Use json tags (without options like ,omitempty) in error messages,
+		// falling back to the Go struct field name when no json tag is set.
 		validate.RegisterTagNameFunc(func(fld reflect.StructField) string {
-			name := fld.Tag.Get("json")
+			name := strings.SplitN(fld.Tag.Get("json"), ",", 2)[0]
 			if name == "-" {
 				return ""
+			}
+			if name == "" {
+				return fld.Name
 			}
 			return name
 		})

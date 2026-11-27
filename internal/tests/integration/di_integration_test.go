@@ -128,11 +128,6 @@ func TestDI_MultiModuleIntegration_TodoUserProduct(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	const testAppKey = "test-app-key"
-	prevAppKey := config.App.Key
-	config.App.Key = testAppKey
-	t.Cleanup(func() {
-		config.App.Key = prevAppKey
-	})
 
 	cfg := &config.AllConfig{
 		App: config.AppConfig{
@@ -223,12 +218,12 @@ func TestDI_MultiModuleIntegration_TodoUserProduct(t *testing.T) {
 		"description": "Integration test across todo, user, and product modules",
 	})
 	wCreate := httptest.NewRecorder()
-	reqCreate := httptest.NewRequest(http.MethodPost, "/api/todos/", bytes.NewReader(body))
+	reqCreate := httptest.NewRequest(http.MethodPost, "/api/todos", bytes.NewReader(body))
 	reqCreate.Header.Set("Content-Type", "application/json")
 	reqCreate.Header.Set("X-App-Key", testAppKey)
 	engine.ServeHTTP(wCreate, reqCreate)
 	if wCreate.Code != http.StatusCreated {
-		t.Fatalf("expected 201 Created for POST /api/todos/, got %d: %s", wCreate.Code, wCreate.Body.String())
+		t.Fatalf("expected 201 Created for POST /api/todos, got %d: %s", wCreate.Code, wCreate.Body.String())
 	}
 
 	// Wait briefly for the async event listener goroutine to persist AuditLog.

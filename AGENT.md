@@ -2,7 +2,7 @@
 
 > **Project**: [GoForge](https://github.com/mmycin/GoForge) — a production-ready Go framework and CLI.
 > This repository is the **generated application template**, not the CLI product itself.
-> **Go version**: 1.25.0 | **Module**: `github.com/mmycin/GoForge`
+> **Go version**: 1.25.0 | **Module**: `github.com/mmycin/goforge`
 
 ---
 
@@ -84,7 +84,7 @@ goforge-template/
 
 1. **No package-level mutable state** in `internal/` or `core/`.
 2. **Constructor-based dependency injection** — prefer `New*` functions.
-3. **Imports must use** `github.com/mmycin/GoForge/boot/...` or `github.com/mmycin/GoForge/core/...`.
+3. **Imports must use** `github.com/mmycin/goforge/boot/...` or `github.com/mmycin/goforge/core/...`.
 4. **Never edit** `boot/` or `core/` — if logic belongs there, it belongs in `internal/services/`.
 5. **Keep transport thin** — business logic lives in services, not handlers.
 6. **Always validate at the handler edge** using `core/validator`.
@@ -206,7 +206,7 @@ All rules live in `.agent/rules/`. These are binding constraints.
 - No package-level mutable state; prefer constructor injection
 - Keep framework bootstrap concerns in `boot/` and `core/`
 - If a change belongs in the generator, stop and confirm whether `goforge-cli` should be updated
-- Imports must use `github.com/mmycin/GoForge/boot/...` or `github.com/mmycin/GoForge/core/...`
+- Imports must use `github.com/mmycin/goforge/boot/...` or `github.com/mmycin/goforge/core/...`
 
 ### API Design (`.agent/rules/api-design.md`)
 - Keep transport thin; business logic in services
@@ -343,7 +343,7 @@ Configuration in `.agent/settings.json`:
 - **Rules dir**: `.agent/rules`
 - **Skills dir**: `.agent/skills`
 - **Default entrypoints**: `README.md`, `.agent/commands/context.md`, `.agent/rules/architecture.md`
-- **Module path**: `github.com/mmycin/GoForge`
+- **Module path**: `github.com/mmycin/goforge`
 
 ---
 
@@ -421,4 +421,4 @@ goforge rem:grpc
 - Database model changes without migration impact
 - Tests missing for new behavior
 - Edits made to `core/` or `boot/` that should live in `internal/services/`
-- Module path consistency (`github.com/mmycin/GoForge`)
+- Module path consistency (`github.com/mmycin/goforge`)

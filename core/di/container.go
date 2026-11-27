@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
-
-	"go.uber.org/fx"
 )
 
 // Option configures a Container during construction.
@@ -71,7 +69,6 @@ type Container struct {
 	instances map[reflect.Type]any
 	collected map[reflect.Type][]any
 	models    []any
-	fxApp     *fx.App
 }
 
 // New creates a new unbuilt DI Container configured with the given options.
@@ -101,7 +98,7 @@ func (c *Container) Validate() error {
 }
 
 // Build validates the dependency graph, resolves and instantiates all module
-// singletons via Uber Fx, runs auto-collectors, and executes module Invokes.
+// singletons in topological order, runs auto-collectors, and executes module Invokes.
 // If any constructor or invoke fails, any OnStop hooks already registered by
 // earlier components are executed to prevent resource leaks.
 func (c *Container) Build() error {
@@ -127,83 +124,107 @@ func (c *Container) Build() error {
 		c.collected[ct] = nil
 	}
 
-	var fxOpts []fx.Option
-	fxOpts = append(fxOpts, fx.NopLogger)
-
-	// Provide the GoForge Lifecycle interface backed by c.lifecycle.
-	fxOpts = append(fxOpts, fx.Supply(
-		fx.Annotate(c.lifecycle, fx.As(new(Lifecycle))),
-	))
-
-	// Track the first runtime constructor or invoke error with GoForge module context.
-	var firstRuntimeErr error
-	recordErr := func(moduleName, target string, err error) {
-		if err != nil && firstRuntimeErr == nil {
-			firstRuntimeErr = newInitFailedError(moduleName, target, err)
+	resolved := map[reflect.Type]reflect.Value{
+		lifecycleType: reflect.ValueOf(Lifecycle(c.lifecycle)),
+	}
+	providerIdxByType := make(map[reflect.Type]int, len(graph.providers))
+	for i, p := range graph.providers {
+		for _, pt := range p.providesTypes {
+			providerIdxByType[pt] = i
 		}
 	}
 
-	// 1. Register every provider with Fx.
-	for _, p := range graph.providers {
-		wrappedFn := wrapProviderForDiagnostics(p, recordErr)
-		if p.interfaceOut != nil {
-			var annotations []fx.Annotation
-			annotations = append(annotations, fx.As(reflect.New(p.interfaceOut).Interface()))
-			if p.provideSelf {
-				annotations = append(annotations, fx.As(fx.Self()))
+	instantiated := make([]bool, len(graph.providers))
+	var ensure func(idx int) error
+	ensure = func(idx int) error {
+		if instantiated[idx] {
+			return nil
+		}
+		p := graph.providers[idx]
+
+		args := make([]reflect.Value, len(p.inTypes))
+		for i, dep := range p.inTypes {
+			if dep != lifecycleType {
+				if depIdx, ok := providerIdxByType[dep]; ok {
+					if err := ensure(depIdx); err != nil {
+						return err
+					}
+				}
 			}
-			fxOpts = append(fxOpts, fx.Provide(fx.Annotate(wrappedFn, annotations...)))
-		} else {
-			fxOpts = append(fxOpts, fx.Provide(wrappedFn))
+			val, ok := resolved[dep]
+			if !ok {
+				return newMissingDependencyError(dep, p.fnName, p.moduleName)
+			}
+			args[i] = val
+		}
+
+		results := reflect.ValueOf(p.fn).Call(args)
+		if p.returnsError && len(results) == 2 && !results[1].IsNil() {
+			if err, ok := results[1].Interface().(error); ok && err != nil {
+				return newInitFailedError(p.moduleName, p.fnName, err)
+			}
+		}
+
+		val := results[0]
+		for _, pt := range p.providesTypes {
+			var rv reflect.Value
+			if val.IsValid() && !(val.Kind() == reflect.Interface && val.IsNil()) {
+				rv = reflect.New(pt).Elem()
+				rv.Set(val)
+			} else {
+				rv = reflect.Zero(pt)
+			}
+			resolved[pt] = rv
+			c.instances[pt] = rv.Interface()
+		}
+
+		instantiated[idx] = true
+		return nil
+	}
+
+	// 1. Instantiate all providers in topological dependency order.
+	for i := range graph.providers {
+		if err := ensure(i); err != nil {
+			_ = c.lifecycle.stopAll(context.Background())
+			return err
 		}
 	}
 
-	// 2. Materialize singletons and auto-collectors in deterministic (Module, Provider) order.
+	// 2. Populate auto-collectors in deterministic (Module, Provider) order.
 	for _, p := range graph.providers {
 		collectedForProvider := make(map[reflect.Type]bool)
 		for _, pt := range p.providesTypes {
-			targetType := pt
-			materializeFn := reflect.MakeFunc(
-				reflect.FuncOf([]reflect.Type{targetType}, nil, false),
-				func(args []reflect.Value) []reflect.Value {
-					val := args[0].Interface()
-					c.instances[targetType] = val
-					for _, ct := range c.collectTypes {
-						if !collectedForProvider[ct] && targetType.Implements(ct) {
-							collectedForProvider[ct] = true
-							c.collected[ct] = append(c.collected[ct], val)
-						}
-					}
-					return nil
-				},
-			).Interface()
-			fxOpts = append(fxOpts, fx.Invoke(materializeFn))
+			val := c.instances[pt]
+			for _, ct := range c.collectTypes {
+				if !collectedForProvider[ct] && pt.Implements(ct) {
+					collectedForProvider[ct] = true
+					c.collected[ct] = append(c.collected[ct], val)
+				}
+			}
 		}
 	}
 
-	// 3. Execute module and root Invokes after singletons are constructed and collected,
-	//    ensuring listeners and initializers run before servers start.
+	// 3. Execute module and root Invokes after singletons are constructed and collected.
 	for _, inv := range graph.invokes {
-		wrappedInv := wrapInvokeForDiagnostics(inv, recordErr)
-		fxOpts = append(fxOpts, fx.Invoke(wrappedInv))
-	}
-
-	app := fx.New(fxOpts...)
-	if err := app.Err(); err != nil {
-		// Clean up any resources already created by earlier constructors/invokes.
-		_ = c.lifecycle.stopAll(context.Background())
-		if firstRuntimeErr != nil {
-			return firstRuntimeErr
+		args := make([]reflect.Value, len(inv.inTypes))
+		for i, dep := range inv.inTypes {
+			val, ok := resolved[dep]
+			if !ok {
+				_ = c.lifecycle.stopAll(context.Background())
+				return newMissingDependencyError(dep, inv.fnName, inv.moduleName)
+			}
+			args[i] = val
 		}
-		return &Error{
-			Kind:    ErrInitFailed,
-			Message: fmt.Sprintf("DI: initialization failed: %v", err),
-			Cause:   err,
+		results := reflect.ValueOf(inv.fn).Call(args)
+		if inv.returnsError && len(results) == 1 && !results[0].IsNil() {
+			if err, ok := results[0].Interface().(error); ok && err != nil {
+				_ = c.lifecycle.stopAll(context.Background())
+				return newInitFailedError(inv.moduleName, inv.fnName, err)
+			}
 		}
 	}
 
 	c.instances[lifecycleType] = c.lifecycle
-	c.fxApp = app
 	c.built = true
 	return nil
 }
@@ -284,30 +305,4 @@ func Collect[I any](c *Container) []I {
 		}
 	}
 	return out
-}
-
-func wrapProviderForDiagnostics(p providerEntry, recordErr func(string, string, error)) any {
-	origVal := reflect.ValueOf(p.fn)
-	return reflect.MakeFunc(p.fnType, func(args []reflect.Value) []reflect.Value {
-		results := origVal.Call(args)
-		if p.returnsError && len(results) == 2 && !results[1].IsNil() {
-			if err, ok := results[1].Interface().(error); ok && err != nil {
-				recordErr(p.moduleName, p.fnName, err)
-			}
-		}
-		return results
-	}).Interface()
-}
-
-func wrapInvokeForDiagnostics(inv invokeEntry, recordErr func(string, string, error)) any {
-	origVal := reflect.ValueOf(inv.fn)
-	return reflect.MakeFunc(inv.fnType, func(args []reflect.Value) []reflect.Value {
-		results := origVal.Call(args)
-		if inv.returnsError && len(results) == 1 && !results[0].IsNil() {
-			if err, ok := results[0].Interface().(error); ok && err != nil {
-				recordErr(inv.moduleName, inv.fnName, err)
-			}
-		}
-		return results
-	}).Interface()
 }

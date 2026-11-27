@@ -1,7 +1,7 @@
 package console
 
 import (
-	"os"
+	"fmt"
 
 	"github.com/mmycin/goforge/boot"
 	"github.com/mmycin/goforge/core/config"
@@ -18,9 +18,21 @@ var serveCmd = &cobra.Command{
 	Use:   "serve",
 	Short: "Start the API server(s)",
 	Long:  `Launch the REST API server and (optionally) the gRPC server with graceful shutdown support.`,
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		// Route Gin's debug output through the colorized logger.
 		setupGinDebugOutput()
+
+		cfg := loadedCfg
+		if cfg == nil {
+			var err error
+			cfg, err = config.Load()
+			if err != nil {
+				return fmt.Errorf("failed to load config: %w", err)
+			}
+		}
+		if err := cfg.ValidateForServe(); err != nil {
+			return err
+		}
 
 		var dash *dashboard
 		if !serveNoTUI && dashboardSupported() {
@@ -31,16 +43,13 @@ var serveCmd = &cobra.Command{
 			}
 		}
 
-		cfg, err := config.Load()
-		if err != nil {
-			log.Error().Err(err).Msg("Failed to load config")
-			os.Exit(1)
-		}
-
 		app, err := boot.NewWithConfig(cfg, services.Modules()...)
 		if err != nil {
+			if dash != nil {
+				dash.close(nil)
+			}
 			log.Error().Err(err).Msg("Failed to initialize application")
-			os.Exit(1)
+			return fmt.Errorf("failed to initialize application: %w", err)
 		}
 
 		if dash != nil {
@@ -49,15 +58,16 @@ var serveCmd = &cobra.Command{
 				names = append(names, s.Name())
 			}
 			if err := dash.run(cfg.App.Name, cfg.App.Version, names, app.Start); err != nil && err != errForceQuit {
-				os.Exit(1)
+				return err
 			}
-			return
+			return nil
 		}
 
 		if err := app.Start(); err != nil {
 			log.Error().Err(err).Msg("Server failed")
-			os.Exit(1)
+			return err
 		}
+		return nil
 	},
 }
 

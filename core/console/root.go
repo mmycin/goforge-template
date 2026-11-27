@@ -2,37 +2,43 @@ package console
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/mmycin/goforge/core/config"
 	"github.com/spf13/cobra"
 )
+
+var loadedCfg *config.AllConfig
 
 var rootCmd = &cobra.Command{
 	Use:   "goforge",
 	Short: "GoForge - A powerful Go application framework",
 	Long: `GoForge is a comprehensive Go application framework that provides
 tools for database migrations, code generation, and service scaffolding.`,
-	PersistentPreRun: func(cmd *cobra.Command, args []string) {
-		// Load configuration before any command runs
-		if _, err := config.Load(); err != nil {
-			fmt.Fprintf(os.Stderr, "Error loading configuration: %v\n", err)
-			os.Exit(1)
+	SilenceUsage: true,
+	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		cfg, err := config.Load()
+		if err != nil {
+			return fmt.Errorf("error loading configuration: %w", err)
 		}
-		// Initialize logger after config is loaded
-		initLogger()
+		if err := cfg.Validate(); err != nil {
+			return err
+		}
+		loadedCfg = cfg
+		initLogger(cfg.Log)
+		return nil
+	},
+	PersistentPostRun: func(cmd *cobra.Command, args []string) {
+		closeLogger()
 	},
 }
 
-// Execute runs the root command
+// Execute runs the root command.
 func Execute() error {
 	return rootCmd.Execute()
 }
 
 func init() {
-	// Add all subcommands
 	rootCmd.AddCommand(serveCmd)
-
 	// Default command: running the binary with no args starts the server.
 	rootCmd.RunE = serveCmd.RunE
 }

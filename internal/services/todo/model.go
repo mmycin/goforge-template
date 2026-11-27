@@ -14,15 +14,6 @@ type Todo struct {
 	UpdatedAt   time.Time `gorm:"autoUpdateTime" json:"updated_at"`
 }
 
-func (t *Todo) ToTodoModel() *Todo {
-	return &Todo{
-		ID:          t.ID,
-		Title:       t.Title,
-		Description: t.Description,
-		Completed:   t.Completed,
-	}
-}
-
 // AuditLog records every create/update/delete action on a todo.
 type AuditLog struct {
 	ID         uint      `gorm:"primaryKey;autoIncrement" json:"id"`
@@ -31,4 +22,3 @@ type AuditLog struct {
 	Note       string    `gorm:"size:255" json:"note"`
 	CreatedAt  time.Time `gorm:"autoCreateTime" json:"created_at"`
 }
-

@@ -1,6 +1,7 @@
 package todo
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -17,11 +18,20 @@ func NewTodoHandler(service *TodoService) *TodoHandler {
 	return &TodoHandler{service: service}
 }
 
+func handleServiceError(c *gin.Context, err error, fallbackMsg string) {
+	var appErr *apperrors.AppError
+	if errors.As(err, &appErr) {
+		_ = c.Error(appErr)
+		return
+	}
+	_ = c.Error(apperrors.ErrInternalServer(fallbackMsg).Wrap(err))
+}
+
 // GetAll returns every todo item.
 func (h *TodoHandler) GetAll(c *gin.Context) {
 	todos, err := h.service.GetAll(c.Request.Context())
 	if err != nil {
-		_ = c.Error(apperrors.ErrInternalServer("failed to retrieve todos").Wrap(err))
+		handleServiceError(c, err, "failed to retrieve todos")
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -41,7 +51,7 @@ func (h *TodoHandler) GetByID(c *gin.Context) {
 
 	todo, err := h.service.GetByID(c.Request.Context(), uint(id))
 	if err != nil {
-		_ = c.Error(apperrors.ErrNotFound("todo not found").Wrap(err))
+		handleServiceError(c, err, "failed to retrieve todo")
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -71,7 +81,7 @@ func (h *TodoHandler) Create(c *gin.Context) {
 
 	todo, err := h.service.Create(c.Request.Context(), req.Title, req.Description)
 	if err != nil {
-		_ = c.Error(apperrors.ErrInternalServer("failed to create todo").Wrap(err))
+		handleServiceError(c, err, "failed to create todo")
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{
@@ -108,7 +118,7 @@ func (h *TodoHandler) Update(c *gin.Context) {
 
 	todo, err := h.service.Update(c.Request.Context(), uint(id), req.Title, req.Description)
 	if err != nil {
-		_ = c.Error(apperrors.ErrInternalServer("failed to update todo").Wrap(err))
+		handleServiceError(c, err, "failed to update todo")
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
@@ -127,7 +137,7 @@ func (h *TodoHandler) Delete(c *gin.Context) {
 	}
 
 	if err := h.service.Delete(c.Request.Context(), uint(id)); err != nil {
-		_ = c.Error(apperrors.ErrInternalServer("failed to delete todo").Wrap(err))
+		handleServiceError(c, err, "failed to delete todo")
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{

@@ -3,10 +3,13 @@ package todo
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/mmycin/goforge/core/database"
 	coreevents "github.com/mmycin/goforge/core/events"
 )
+
+const auditTimeout = 5 * time.Second
 
 // AuditOnCreated writes an audit row whenever a todo is created.
 type AuditOnCreated struct {
@@ -14,11 +17,14 @@ type AuditOnCreated struct {
 }
 
 func (l *AuditOnCreated) Handle(ctx context.Context, e TodoCreated) error {
+	lCtx, cancel := context.WithTimeout(ctx, auditTimeout)
+	defer cancel()
+
 	gormDB, err := l.DB.GetGorm()
 	if err != nil {
 		return fmt.Errorf("audit: database unavailable: %w", err)
 	}
-	return gormDB.WithContext(ctx).Create(&AuditLog{
+	return gormDB.WithContext(lCtx).Create(&AuditLog{
 		Action:     "created",
 		ResourceID: e.ID,
 		Note:       e.Title,
@@ -31,11 +37,14 @@ type AuditOnUpdated struct {
 }
 
 func (l *AuditOnUpdated) Handle(ctx context.Context, e TodoUpdated) error {
+	lCtx, cancel := context.WithTimeout(ctx, auditTimeout)
+	defer cancel()
+
 	gormDB, err := l.DB.GetGorm()
 	if err != nil {
 		return fmt.Errorf("audit: database unavailable: %w", err)
 	}
-	return gormDB.WithContext(ctx).Create(&AuditLog{
+	return gormDB.WithContext(lCtx).Create(&AuditLog{
 		Action:     "updated",
 		ResourceID: e.ID,
 		Note:       e.Title,
@@ -48,11 +57,14 @@ type AuditOnDeleted struct {
 }
 
 func (l *AuditOnDeleted) Handle(ctx context.Context, e TodoDeleted) error {
+	lCtx, cancel := context.WithTimeout(ctx, auditTimeout)
+	defer cancel()
+
 	gormDB, err := l.DB.GetGorm()
 	if err != nil {
 		return fmt.Errorf("audit: database unavailable: %w", err)
 	}
-	return gormDB.WithContext(ctx).Create(&AuditLog{
+	return gormDB.WithContext(lCtx).Create(&AuditLog{
 		Action:     "deleted",
 		ResourceID: e.ID,
 	}).Error

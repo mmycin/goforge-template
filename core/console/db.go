@@ -5,9 +5,9 @@ import (
 	"os"
 	"os/exec"
 
-	"ariga.io/atlas-provider-gorm/gormschema"
 	"github.com/mmycin/goforge/core/config"
 	"github.com/mmycin/goforge/core/database"
+	"github.com/mmycin/goforge/internal/database/seeders"
 	"github.com/mmycin/goforge/internal/services"
 	"github.com/spf13/cobra"
 )
@@ -19,57 +19,43 @@ const atlasConfig = "file://core/database/atlas.hcl"
 // sqlcConfig is the path to the sqlc config file relative to the project root.
 const sqlcConfig = "core/database/sqlc.yaml"
 
-var loaderCmd = &cobra.Command{
-	Use:   "loader",
-	Short: "Run GORM schema loader",
-	Long:  `Load and display GORM schema definitions.`,
-	Run: func(cmd *cobra.Command, args []string) {
-		runLoader()
-	},
-}
+var seedClass string
 
 var migrateCmd = &cobra.Command{
 	Use:   "migrate",
 	Short: "Run database migrations",
 	Long:  `Execute migrations to synchronize database schema with models.`,
-	Run: func(cmd *cobra.Command, args []string) {
-		runMigrate()
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return runMigrate()
+	},
+}
+
+var seedCmd = &cobra.Command{
+	Use:   "db:seed",
+	Short: "Run database seeders",
+	Long:  `Execute registered database seeders (defaults to DatabaseSeeder).`,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return runSeed(seedClass)
 	},
 }
 
 func init() {
-	rootCmd.AddCommand(loaderCmd)
 	rootCmd.AddCommand(migrateCmd)
+	seedCmd.Flags().StringVar(&seedClass, "class", "DatabaseSeeder", "Name of the seeder class to execute")
+	rootCmd.AddCommand(seedCmd)
 }
 
-func runLoader() {
-	models := services.Model()
-
-	cfg, err := config.Load()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: Failed to load config: %v\n", err)
-		os.Exit(1)
+func getConfig() (*config.AllConfig, error) {
+	if loadedCfg != nil {
+		return loadedCfg, nil
 	}
-
-	driver := cfg.DB.Connection
-	if driver == "" {
-		driver = "sqlite"
-	}
-
-	loader := gormschema.New(driver)
-	stmts, err := loader.Load(models...)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: Failed to load GORM schema: %v\n", err)
-		os.Exit(1)
-	}
-	fmt.Fprintln(os.Stdout, stmts)
+	return config.Load()
 }
 
-func runMigrate() {
-	cfg, err := config.Load()
+func runMigrate() error {
+	cfg, err := getConfig()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: Failed to load config: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("failed to load config: %w", err)
 	}
 
 	migrator := cfg.DB.Migrator
@@ -83,23 +69,21 @@ func runMigrate() {
 
 		db, err := database.Connect(cfg.DB)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: Database connection failed: %v\n", err)
-			os.Exit(1)
+			return fmt.Errorf("database connection failed: %w", err)
 		}
+		defer db.Close()
 
 		gormDB, err := db.GetGorm()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-			os.Exit(1)
+			return err
 		}
 
 		models := services.Model()
 		if err := gormDB.AutoMigrate(models...); err != nil {
-			fmt.Fprintf(os.Stderr, "Error: AutoMigrate failed: %v\n", err)
-			os.Exit(1)
+			return fmt.Errorf("AutoMigrate failed: %w", err)
 		}
 		fmt.Println("✓ Database migration completed successfully")
-		return
+		return nil
 	}
 
 	fmt.Println("→ Running Atlas migrate apply...")
@@ -123,8 +107,39 @@ func runMigrate() {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "Error: Atlas migrate apply failed: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("atlas migrate apply failed: %w", err)
 	}
 	fmt.Println("✓ Atlas migration completed successfully")
+	return nil
+}
+
+func runSeed(className string) error {
+	seeders.RegisterAll()
+
+	seeder, ok := database.ResolveSeeder(className)
+	if !ok {
+		return fmt.Errorf("seeder %q not found (available: %v)", className, database.AllSeederNames())
+	}
+
+	cfg, err := getConfig()
+	if err != nil {
+		return fmt.Errorf("failed to load config: %w", err)
+	}
+
+	db, err := database.Connect(cfg.DB)
+	if err != nil {
+		return fmt.Errorf("database connection failed: %w", err)
+	}
+	defer db.Close()
+
+	gormDB, err := db.GetGorm()
+	if err != nil {
+		return err
+	}
+
+	if err := seeder.Run(gormDB); err != nil {
+		return fmt.Errorf("seeder %q failed: %w", className, err)
+	}
+	fmt.Printf("✓ Seeder %q completed successfully\n", className)
+	return nil
 }

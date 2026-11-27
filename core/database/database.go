@@ -3,6 +3,7 @@
 package database
 
 import (
+	"context"
 	"fmt"
 
 	"gorm.io/gorm"
@@ -31,6 +32,19 @@ func (d *Database) GetGorm() (*gorm.DB, error) {
 		return nil, fmt.Errorf("database: gorm instance not initialized")
 	}
 	return d.Gorm, nil
+}
+
+// Ping verifies the underlying SQL connection pool is reachable.
+func (d *Database) Ping(ctx context.Context) error {
+	gormDB, err := d.GetGorm()
+	if err != nil {
+		return err
+	}
+	sqlDB, err := gormDB.DB()
+	if err != nil || sqlDB == nil {
+		return fmt.Errorf("database: sql pool unavailable: %w", err)
+	}
+	return sqlDB.PingContext(ctx)
 }
 
 // Close closes the underlying SQL connection pool if initialized.

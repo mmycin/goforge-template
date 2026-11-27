@@ -24,7 +24,6 @@ type subscription struct {
 	topic       string
 	listenerKey string
 	ch          chan envelope
-	cancel      context.CancelFunc
 	wg          *sync.WaitGroup // points to the bus-level WaitGroup
 	closed      bool
 }
@@ -34,7 +33,7 @@ type envelope struct {
 	ctx     context.Context
 	payload any
 	// done is non-nil only for DispatchSync deliveries.
-	// The subscriber closes it after the listener returns.
+	// The subscriber sends the handler result after returning.
 	done chan error
 }
 
@@ -84,41 +83,38 @@ func (b *EventBus) on(topic, listenerKey string, handle func(context.Context, an
 		}
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-
 	sub := &subscription{
 		topic:       topic,
 		listenerKey: listenerKey,
 		ch:          make(chan envelope, b.bufferSize),
-		cancel:      cancel,
 		wg:          &b.wg,
 	}
 
 	b.subs[topic] = append(b.subs[topic], sub)
 
-	// Each subscriber has its own goroutine for the lifetime of the bus.
+	// Each subscriber drains its channel until closed by Off or Shutdown.
 	go func() {
-		for {
-			select {
-			case env, ok := <-sub.ch:
-				if !ok {
-					// channel closed by Shutdown or Off
-					return
-				}
-				err := handle(env.ctx, env.payload)
-				if err != nil {
-					b.errorHandler(topic, err)
-				}
-				// Signal DispatchSync waiters if this was a sync delivery.
-				if env.done != nil {
-					env.done <- err
-				}
-				b.wg.Done()
-			case <-ctx.Done():
-				return
+		for env := range sub.ch {
+			err := b.invokeSafe(topic, handle, env.ctx, env.payload)
+			if err != nil && b.errorHandler != nil {
+				b.errorHandler(topic, err)
 			}
+			// Signal DispatchSync waiters if this was a sync delivery.
+			if env.done != nil {
+				env.done <- err
+			}
+			b.wg.Done()
 		}
 	}()
+}
+
+func (b *EventBus) invokeSafe(topic string, handle func(context.Context, any) error, ctx context.Context, payload any) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("events: listener panic on topic %q: %v", topic, r)
+		}
+	}()
+	return handle(ctx, payload)
 }
 
 // off removes any subscription matching topic and listenerKey.
@@ -136,7 +132,6 @@ func (b *EventBus) off(topic, listenerKey string) {
 		if sub.listenerKey == listenerKey {
 			if !sub.closed {
 				sub.closed = true
-				sub.cancel()
 				close(sub.ch)
 			}
 			continue
@@ -158,7 +153,7 @@ func (b *EventBus) ListenerCount(topic string) int {
 }
 
 // Shutdown stops accepting new events and waits for all in-flight listener
-// goroutines to finish, or until ctx is cancelled.
+// goroutines to finish draining, or until ctx is cancelled.
 //
 // Called by boot/kernel.go during graceful shutdown. The user never calls this.
 func (b *EventBus) Shutdown(ctx context.Context) error {
@@ -173,11 +168,11 @@ func (b *EventBus) Shutdown(ctx context.Context) error {
 		for _, sub := range subs {
 			if !sub.closed {
 				sub.closed = true
-				sub.cancel()
 				close(sub.ch)
 			}
 		}
 	}
+	b.subs = make(map[string][]*subscription)
 	b.mu.Unlock()
 
 	done := make(chan struct{})
@@ -199,18 +194,28 @@ func listenerIdentity[T any](listener Listener[T]) string {
 	if t == nil {
 		return ""
 	}
-	return t.String()
+	v := reflect.ValueOf(listener)
+	switch v.Kind() {
+	case reflect.Ptr, reflect.Func, reflect.Map, reflect.Slice, reflect.Chan:
+		return fmt.Sprintf("%s@%x", t.String(), v.Pointer())
+	default:
+		return t.String()
+	}
 }
 
 // On registers listener for the given topic.
-// Duplicate registrations of the same listener type on the same topic are ignored.
+// Duplicate registrations of the same listener instance on the same topic are ignored.
 // T must match the event type passed to Dispatch for this topic.
 func On[T any](bus *EventBus, topic string, listener Listener[T]) {
 	if bus == nil || listener == nil {
 		return
 	}
 	bus.on(topic, listenerIdentity(listener), func(ctx context.Context, payload any) error {
-		return listener.Handle(ctx, payload.(T))
+		typed, ok := payload.(T)
+		if !ok {
+			return fmt.Errorf("events: payload type mismatch on topic %q: expected %T, got %T", topic, *new(T), payload)
+		}
+		return listener.Handle(ctx, typed)
 	})
 }
 

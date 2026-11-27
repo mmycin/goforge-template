@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -31,26 +30,21 @@ type GrpcClient struct {
 }
 
 // NewGrpcClient creates and initializes a new GrpcClient.
-// It handles the connection logic and provides sensible defaults like insecure credentials
-// if no options are provided.
+// Insecure transport credentials are prepended as the default so callers can
+// pass options such as WithAppKey without repeating credentials, while any
+// caller-provided grpc.WithTransportCredentials overrides the default.
 func NewGrpcClient(target string, opts ...grpc.DialOption) (Client, error) {
 	if target == "" {
 		return nil, fmt.Errorf("grpc client target cannot be empty")
 	}
 
-	// Default options if none provided
-	if len(opts) == 0 {
-		opts = append(opts, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	}
+	allOpts := make([]grpc.DialOption, 0, 1+len(opts))
+	allOpts = append(allOpts, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	allOpts = append(allOpts, opts...)
 
-	// Set a default timeout for the dial process
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	// Dial the target
-	conn, err := grpc.DialContext(ctx, target, opts...)
+	conn, err := grpc.NewClient(target, allOpts...)
 	if err != nil {
-		return nil, fmt.Errorf("failed to connect to grpc target %s: %w", target, err)
+		return nil, fmt.Errorf("failed to create grpc client for %s: %w", target, err)
 	}
 
 	return &GrpcClient{

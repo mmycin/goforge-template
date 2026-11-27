@@ -8,4 +8,4 @@ When changing HTTP or gRPC behavior:
 - Keep route registration local to the owning service package.
 - For gRPC, maintain graceful shutdown behavior and avoid long-running uncontrolled goroutines.
 - Prefer additive API changes unless the user explicitly requests a breaking change.
-- Imports must use `github.com/mmycin/GoForge/core/...` or `github.com/mmycin/GoForge/boot/...`
+- Imports must use `github.com/mmycin/goforge/core/...` or `github.com/mmycin/goforge/boot/...`

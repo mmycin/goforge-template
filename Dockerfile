@@ -1,26 +1,13 @@
-# Stage 1: Build & Tooling
-FROM golang:1.24-alpine AS builder
+# Stage 1: Build
+FROM golang:1.25-alpine AS builder
 
-# Set build-time environment variables
 ENV GOOS=linux \
-    GO111MODULE=on
+    GO111MODULE=on \
+    CGO_ENABLED=1
 
-# Install system dependencies for build and tools
-RUN apk add --no-cache \
-    git \
-    make \
-    protobuf-dev \
-    curl \
-    libc-dev \
-    gcc
+# Install C toolchain required by go-sqlite3
+RUN apk add --no-cache gcc musl-dev
 
-# Install Go-specific tools (protoc-gen, sqlc, atlas)
-RUN go install google.golang.org/protobuf/cmd/protoc-gen-go@latest && \
-    go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest && \
-    go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest && \
-    go install ariga.io/atlas/cmd/atlas@latest
-
-# Set working directory
 WORKDIR /app
 
 # Copy dependency files for caching
@@ -30,14 +17,12 @@ RUN go mod download
 # Copy source code
 COPY . .
 
-# Build the application with optimizations
-# -s -w: Omit symbol table and debug information to reduce binary size
-RUN go build -ldflags="-s -w" -o goforge ./app
+# Build the production binary (omitting dev-only schema loader via -tags prod)
+RUN go build -tags prod -ldflags="-s -w" -o goforge ./app
 
 # Stage 2: Production Runtime
 FROM alpine:3.21 AS runner
 
-# Install minimal runtime dependencies
 RUN apk add --no-cache ca-certificates tzdata
 
 # Create a non-privileged user for security
@@ -45,20 +30,15 @@ RUN adduser -D -g '' appuser
 
 WORKDIR /app
 
-# Copy the binary from the builder stage
 COPY --from=builder /app/goforge .
-
-# Ensure the binary is executable and owned by appuser
 RUN chown appuser:appuser goforge && chmod +x goforge
 
-# Switch to the non-privileged user
 USER appuser
 
-# Expose the default application port
-EXPOSE 3000
+EXPOSE 3000 50051
 
-# Standard entrypoint for the microservice
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3000/health >/dev/null 2>&1 || exit 1
+
 ENTRYPOINT ["./goforge"]
-
-# Default command
-CMD ["serve"]
+CMD ["serve", "--no-tui"]
