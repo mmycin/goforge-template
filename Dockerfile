@@ -1,5 +1,5 @@
 # Stage 1: Build
-FROM golang:1.25-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 ENV GOOS=linux \
     GO111MODULE=on \

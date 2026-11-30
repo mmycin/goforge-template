@@ -2,7 +2,7 @@
 
 > **Project**: [GoForge](https://github.com/mmycin/GoForge) — a production-ready Go framework and CLI.
 > This repository is the **generated application template**, not the CLI product itself.
-> **Go version**: 1.25.0 | **Module**: `github.com/mmycin/goforge`
+> **Go version**: 1.26.0 | **Module**: `github.com/mmycin/goforge`
 
 ---
 
